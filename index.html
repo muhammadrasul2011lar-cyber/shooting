@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shooter</title>
+<style>
+body, html{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:black;font-family:Arial,sans-serif;}
+#gameContainer{position:relative;width:100%;height:100%;overflow:hidden;background:#000;}
+.ship{position:absolute;width:50px;height:10px;background:#0f0;border-radius:5px;bottom:5px;left:50%;transform:translateX(-50%);}
+.enemy{position:absolute;border-radius:10px;color:white;font-weight:bold;font-size:14px;display:flex;justify-content:center;align-items:center;box-shadow:0 0 10px currentColor;}
+.bonusEnemy{border:2px solid yellow;}
+.bullet{position:absolute;width:6px;height:20px;background:#ff0;}
+#scoreBoard{position:absolute;top:10px;left:10px;color:white;font-size:20px;}
+#bestScore{position:absolute;bottom:10px;right:10px;color:white;font-size:18px;}
+#gameOverScreen{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;justify-content:center;align-items:center;flex-direction:column;color:white;font-size:30px;display:none;opacity:0;transition:opacity 0.5s;background: rgba(255,255,255,0.1);backdrop-filter: blur(15px);z-index:100;}
+#gameOverScreen button{margin-top:20px;padding:10px 20px;font-size:20px;cursor:pointer;background: rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.4);border-radius:10px;color:white;backdrop-filter: blur(5px);}
+#countdown{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:80px;color:white;display:none;}
+</style>
+</head>
+<body>
+<div id="gameContainer">
+<div id="ship" class="ship"></div>
+<div id="scoreBoard">Score: 0</div>
+<div id="bestScore">Best: 0</div>
+<div id="gameOverScreen">
+<div id="finalScore">O‘yin Tugadi!</div>
+<button onclick="location.reload()">Qayta O‘ynash</button>
+</div>
+<div id="countdown"></div>
+</div>
+
+<script>
+const game=document.getElementById('gameContainer');
+const ship=document.getElementById('ship');
+const scoreBoard=document.getElementById('scoreBoard');
+const bestScoreEl=document.getElementById('bestScore');
+const gameOverScreen=document.getElementById('gameOverScreen');
+const finalScore=document.getElementById('finalScore');
+const countdownEl=document.getElementById('countdown');
+
+let bullets=[], enemies=[], score=0, gameRunning=false;
+let shipPos={x:window.innerWidth/2-25};
+let fps=60,currentDuration=6,minDuration=3;
+let bonusActive=false,bonusTimer;
+let enemyCount=0,shooting=false,autoShootInterval;
+
+// Best score localStorage
+let bestScore = localStorage.getItem('bestScore')||0;
+bestScoreEl.innerText='Best: '+bestScore;
+
+function updateShip(){ship.style.left=shipPos.x+'px';}
+updateShip();
+
+// Touch / mouse
+document.addEventListener('touchmove',e=>{if(!gameRunning)return;e.preventDefault();shipPos.x=Math.max(0,Math.min(window.innerWidth-50,e.touches[0].clientX-25));updateShip();},{passive:false});
+document.addEventListener('touchstart',e=>{if(!gameRunning)return;e.preventDefault();shooting=true;startAutoShoot();},{passive:false});
+document.addEventListener('touchend',e=>{shooting=false;stopAutoShoot();});
+document.addEventListener('mousemove',e=>{if(!gameRunning)return;shipPos.x=Math.max(0,Math.min(window.innerWidth-50,e.clientX-25));updateShip();});
+document.addEventListener('mousedown',e=>{if(!gameRunning)return;shooting=true;startAutoShoot();});
+document.addEventListener('mouseup',e=>{shooting=false;stopAutoShoot();});
+
+function startAutoShoot(){if(autoShootInterval)return;autoShootInterval=setInterval(()=>{if(gameRunning)shoot();},300);}
+function stopAutoShoot(){clearInterval(autoShootInterval);autoShootInterval=null;}
+
+function shoot(){if(!gameRunning)return;const b=document.createElement('div');b.className='bullet';b.x=shipPos.x+22;b.y=ship.offsetTop-15;b.speed=6;updatePosition(b,b.x,b.y);game.appendChild(b);bullets.push(b);}
+
+function createEnemy(){
+    if(!gameRunning)return;
+    const e=document.createElement('div');e.className='enemy';e.isBonus=false;
+    if([20,25].includes(enemyCount+1) && Math.random()<0.5){e.classList.add('bonusEnemy');e.isBonus=true;}
+    const typeRand=Math.random();
+    if(typeRand<0.5){e.size=30;e.health=1;e.scoreVal=1;e.style.background='#f55';e.innerText='1';}
+    else if(typeRand<0.85){e.size=50;e.health=3;e.scoreVal=3;e.style.background='#f80';e.innerText='3';}
+    else{e.size=80;e.health=5;e.scoreVal=5;e.style.background='#90f';e.innerText='5';}
+    e.style.width=e.size+'px';e.style.height=e.size+'px';
+    e.x=Math.random()*(window.innerWidth-e.size);e.y=-e.size;
+    updatePosition(e,e.x,e.y);
+    e.speed=(window.innerHeight+e.size)/(currentDuration*fps);
+    game.appendChild(e);enemies.push(e);
+}
+setInterval(createEnemy,1200);
+
+function updatePosition(el,x,y){el.style.left=x+'px';el.style.top=y+'px';}
+function activateBonus(){bonusActive=true;ship.classList.add('bonusActive');clearTimeout(bonusTimer);bonusTimer=setTimeout(()=>{bonusActive=false;ship.classList.remove('bonusActive');},10000);}
+function enemyKilled(e){if(e.parentNode)game.removeChild(e);enemies.splice(enemies.indexOf(e),1);let points=e.scoreVal;if(bonusActive)points*=2;score+=points;scoreBoard.innerText='Score: '+score;currentDuration=Math.max(minDuration,currentDuration-0.05);enemyCount++;if(e.isBonus)activateBonus();}
+
+function gameOver(){
+    gameRunning=false;
+    bullets.forEach(b=>b.speed=0);
+    enemies.forEach(e=>e.speed=0);
+    finalScore.innerHTML=`O‘yin Tugadi!<br>Score: ${score}<br>Best: ${Math.max(score,bestScore)}`;
+    if(score>bestScore){bestScore=score;localStorage.setItem('bestScore',bestScore);}
+    gameOverScreen.style.display='flex';
+    setTimeout(()=>{gameOverScreen.style.opacity=1;},10);
+}
+
+function startCountdown(){
+    countdownEl.style.display='block';
+    let count=3;
+    countdownEl.innerText=count;
+    const timer=setInterval(()=>{
+        count--;
+        if(count>0)countdownEl.innerText=count;
+        else if(count===0)countdownEl.innerText='GO!';
+        else{clearInterval(timer);countdownEl.style.display='none';gameRunning=true;gameLoop();}
+    },1000);
+}
+
+function gameLoop(){
+    if(!gameRunning)return;
+    bullets.forEach((b,i)=>{b.y-=b.speed;updatePosition(b,b.x,b.y);if(b.y<0){if(b.parentNode)game.removeChild(b);bullets.splice(i,1);}});
+    enemies.forEach((e,i)=>{
+        e.y+=e.speed;updatePosition(e,e.x,e.y);
+        bullets.forEach((b,j)=>{if(b.x<e.x+e.size && b.x+6>e.x && b.y<e.y+e.size && b.y+20>e.y){e.health-=1;if(b.parentNode)game.removeChild(b);bullets.splice(j,1);if(e.health>0)e.innerText=e.health;else enemyKilled(e);}});
+        if(!e.isBonus && e.y+e.size>=window.innerHeight)gameOver();
+        if(shipPos.x<e.x+e.size && shipPos.x+50>e.x && ship.offsetTop<e.y+e.size && ship.offsetTop+10>e.y && !e.isBonus)gameOver();
+        if(e.isBonus && shipPos.x<e.x+e.size && shipPos.x+50>e.x && ship.offsetTop<e.y+e.size && ship.offsetTop+10>e.y)enemyKilled(e);
+    });
+    requestAnimationFrame(gameLoop);
+}
+
+// Start
+startCountdown();
+</script>
+</body>
+</html>
